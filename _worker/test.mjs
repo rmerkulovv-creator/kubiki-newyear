@@ -1,0 +1,97 @@
+import {DatabaseSync} from 'node:sqlite';
+import {createHmac} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import worker from './worker.mjs';
+
+// Exercise the same prepared statements as D1 with a clean in-memory SQLite database.
+const db=new DatabaseSync(':memory:');
+db.exec('PRAGMA foreign_keys = ON');
+const DB={
+  prepare(text){
+    const args=[];
+    const query={
+      bind(...values){args.push(...values);return query;},
+      all(){return {results:db.prepare(text).all(...args)};},
+      first(){return db.prepare(text).get(...args);},
+      run(){return {meta:db.prepare(text).run(...args)};},
+      execute(){return text.trimStart().startsWith('SELECT')?query.all():query.run();}
+    };
+    return query;
+  },
+  async batch(items){
+    db.exec('BEGIN');
+    try{const results=items.map(q=>q.execute());db.exec('COMMIT');return results;}
+    catch(e){db.exec('ROLLBACK');throw e;}
+  }
+};
+const env={DB,BOT_TOKEN:'test-only-not-a-real-token'};
+const origin='https://rmerkulovv-creator.github.io';
+function sign(id,time=Math.floor(Date.now()/1000)){
+  const fields={auth_date:time,query_id:'test',user:JSON.stringify({id,first_name:'Тест + 1'})};
+  const text=Object.entries(fields).map(([k,v])=>k+'='+v).join('\n');
+  const key=createHmac('sha256','WebAppData').update(env.BOT_TOKEN).digest();
+  fields.hash=createHmac('sha256',key).update(text).digest('hex');
+  return new URLSearchParams(fields).toString();
+}
+const alice=sign(111111),bob=sign(222222);
+async function call(path,auth,payload,status=200,from=origin){
+  const headers={'Content-Type':'application/json',Origin:from};
+  if(auth)headers['X-Telegram-Init-Data']=auth;
+  const req=new Request('https://test.invalid/api/'+path,{method:payload?'POST':'GET',headers,body:JSON.stringify(payload)});
+  const res=await worker.fetch(req,env);
+  const out=await res.json();
+  assert.equal(res.status,status,path+' '+JSON.stringify(out).slice(0,200));
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'),origin);
+  return out;
+}
+const pre=await worker.fetch(new Request('https://test.invalid/api/chat',{method:'OPTIONS',headers:{Origin:origin}}),env);
+assert.equal(pre.status,204);
+assert.deepEqual((await call('chat',alice)).items,[]);
+await call('profile',null,undefined,401);
+await call('profile',sign(1,1),undefined,401);
+await call('profile',alice+'&user=bad',undefined,401);
+await call('profile',alice.replace('111111','999999'),undefined,401);
+await call('profile',alice,undefined,403,'https://example.org');
+assert.equal((await call('profile',alice)).nickname,'');
+await call('chat',alice,{message:'нет профиля'},409);
+await call('profile',alice,{nickname:'<1>'},400);
+await call('profile',alice,{nickname:'Алиса'});
+await call('profile',alice,{nickname:'Алиса'});
+await call('profile',bob,{nickname:'алиса'},409);
+await call('profile',bob,{nickname:'Борис'});
+await call('profile/avatar',alice,{avatar:'data:image/png;base64,AAAA'},400);
+const avatar='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+X2NDWQAAAABJRU5ErkJggg==';
+await call('profile/avatar',alice,{avatar});
+assert.equal((await call('profile',alice)).avatar,avatar);
+await call('chat',alice,{message:' '.repeat(5)},400);
+await call('chat',bob,{message:'x'.repeat(501)},400);
+await call('chat',alice,{message:'Привет!',nickname:'Борис'});
+await call('chat',alice,{message:'Спам'},429);
+await call('chat',bob,{message:'С Новым годом!'});
+const log=(await call('chat',bob)).items;
+assert.deepEqual(log.map(m=>m.nickname),['Алиса','Борис']);
+assert.equal(log[0].message,'Привет!');
+assert.equal('uid' in log[0],false);
+const source=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8');
+const bank=JSON.parse(source.split('const QUESTIONS = ')[1].trim().slice(0,-1));
+for(const [role,questions] of Object.entries(bank)){
+  const answers=Object.entries(questions).map(([q,pts])=>({q,choice:pts.indexOf(Math.max(...pts))}));
+  const round={role,building:'okt',score:99999,answers,nickname:'Подмена'};
+  await call('submit',alice,{...round,answers:answers.slice(0,9)},400);
+  await call('submit',alice,{...round,answers:Array(10).fill(answers[0])},400);
+  await call('submit',alice,{...round,building:'unknown'},400);
+  const res=await call('submit',alice,round);
+  assert.equal(res.score,role==='admin'?180:150);
+  assert.equal((await call('submit',alice,round)).personalBest,false);
+  await call('submit',alice,{...round,answers:answers.map(a=>({...a,choice:1}))});
+  assert.equal((await call('profile',alice)).bestScore,res.score);
+}
+const top=await call('leaderboard');
+assert.deepEqual(top.items,[{nickname:'Алиса',avatar,role:'admin',building:'okt',score:180}]);
+await call('delete',alice,{});
+assert.equal((await call('profile',alice)).nickname,'');
+assert.equal((await call('profile',bob)).nickname,'Борис');
+assert.deepEqual((await call('leaderboard')).items,[]);
+assert.deepEqual((await call('chat',bob)).items.map(m=>m.nickname),['Борис']);
+console.log('PASS · schema, Telegram, profile, avatar, chat, rate limit, scoring, leaderboard, deletion');
