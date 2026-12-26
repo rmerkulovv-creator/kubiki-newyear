@@ -51,13 +51,26 @@
  <div class="footer"><span class="brand">MONNCLARE</span><br>авторский проект · ДВ КУБиКИ</div>
 </main>
 <nav class="tabbar">
- <button class="tab active" data-tab="home" onclick="openTab('home')"><span>🏠</span>Главная</button>
- <button class="tab" data-tab="play" onclick="openTab('play')"><span>🎮</span>Играть</button>
- <button class="tab" data-tab="fortune" onclick="openTab('fortune')"><span>🔮</span>Предсказание</button>
- <button class="tab" data-tab="cards" onclick="openTab('cards')"><span>💌</span>Открытки</button>
- <button class="tab" data-tab="rating" onclick="openTab('rating')"><span>🏆</span>Рейтинг</button>
- <button class="tab" data-tab="chat" onclick="openTab('chat')"><span>💬</span>Чат</button>
- <button class="tab" data-tab="profile" onclick="openTab('profile')"><span>👤</span>Профиль</button>
+ <button class="tab active" data-tab="home" onclick="openTab('home')">
+  <svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></svg>
+  <span>Главная</span>
+ </button>
+ <button class="tab" data-tab="magic" onclick="openTab('magic')">
+  <svg viewBox="0 0 24 24"><path d="M12 2l1.8 7.2L21 11l-7.2 1.8L12 20l-1.8-7.2L3 11l7.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+  <span>Магия</span>
+ </button>
+ <button class="tab" data-tab="rating" onclick="openTab('rating')">
+  <svg viewBox="0 0 24 24"><path d="m3 8 5 4 4-7 4 7 5-4-2 12H5z"/><path d="M5 21h14"/></svg>
+  <span>Рейтинг</span>
+ </button>
+ <button class="tab" data-tab="chat" onclick="openTab('chat')">
+  <svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg>
+  <span>Чат</span>
+ </button>
+ <button class="tab" data-tab="profile" onclick="openTab('profile')">
+  <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg>
+  <span>Профиль</span>
+ </button>
 </nav>
 <script>
 const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#101b35');tg.setBackgroundColor('#101b35')}catch(e){}}
