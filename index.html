@@ -41,11 +41,13 @@ small{font-size:12px}
 #shell{position:relative;width:min(100%,520px);margin:auto;padding:calc(14px + max(env(safe-area-inset-top), var(--tg-content-safe-area-inset-top,0px))) 16px calc(105px + var(--bottom))}
 header,.line,.row,.btn,.round,.avatar,.badge,.brand,.tab,.send,.nav-inner{display:flex;align-items:center;gap:12px}
 header,.line{justify-content:space-between}
-header{margin-bottom:18px;gap:9px}
+header{margin-bottom:14px;gap:8px;padding:5px 13px 5px 6px;border-radius:23px;background:#020e23;box-shadow:0 6px 16px #16316a1a}
+header .round{background:#15294b;border-color:#41608a;color:#c5e9ff}
+header .round[aria-pressed=false]{color:#a7b5cf}
+header #user{flex:none;border-radius:50%}
 header>div:first-child,.grow{flex:1;min-width:0}
-.brand{text-align:left;gap:9px;font-weight:900;letter-spacing:-.04em;font-size:18px;line-height:1.1}
-.brand small{margin-top:3px;font-size:11px;letter-spacing:.02em;font-weight:550}
-.logo{width:40px;height:44px}
+.brand{position:relative;display:block;width:100%;max-width:245px;aspect-ratio:2.45;overflow:hidden;border-radius:15px;color:white}
+.brand img{position:absolute;width:112%;height:auto;max-width:none;left:50%;top:50%;transform:translate(-50%,-48.35%);pointer-events:none}
 .round,.avatar,.badge{justify-content:center;border-radius:50%;width:44px;height:44px;flex:none}
 .round{background:#ffffffd9;border:1px solid white;color:var(--blue)}
 .round[aria-pressed=false]{color:#7488a9;position:relative}
@@ -136,7 +138,7 @@ label input,label textarea{margin-top:6px;display:block;font-weight:400;font-siz
 .rank>b{width:23px;text-align:center}
 .rank:nth-child(-n+3)>b{color:#996000}
 .rank strong{overflow-wrap:anywhere}
-#chatLog{height:50vh;height:clamp(160px,100dvh - 355px - var(--bottom),670px);overflow:auto;overscroll-behavior:contain}
+#chatLog{height:50vh;height:clamp(160px,100dvh - 403px - var(--bottom),670px);overflow:auto;overscroll-behavior:contain}
 .msg{padding:11px 14px;background:white;border-radius:17px 17px 17px 4px;margin-bottom:9px;font-size:15px}
 .msg b{color:#2551c1;font-size:14px;overflow-wrap:anywhere}
 .msg p{margin-top:4px;white-space:pre-wrap}
@@ -145,7 +147,7 @@ label input,label textarea{margin-top:6px;display:block;font-weight:400;font-siz
 #toast{position:fixed;left:50%;bottom:calc(90px + var(--bottom));transform:translateX(-50%);border-radius:16px;background:#132a54;color:white;padding:13px 18px;font-size:14px;z-index:6;width:max-content;max-width:92%;pointer-events:none}
 @media(max-width:365px){
   #shell{padding-inline:11px}.row{padding:12px;gap:9px}.tile{padding:12px 9px}.tiles{gap:8px}.tile small,.swatch{font-size:12px}
-  .tab{font-size:10px}.panel{padding:16px}.brand{font-size:16px}.brand small{font-size:10px}.logo{width:34px}
+  .tab{font-size:10px}.panel{padding:16px}header{padding-inline:3px 8px;gap:5px}
 }
 @supports not (height:1cqw){
   .hero-copy{height:min(61vw,323px);padding:6%}
@@ -339,17 +341,8 @@ a.btn{text-decoration:none}
 
 <div id="shell">
   <header>
-    <div><button class="brand" data-go="home" aria-label="ДВ КУБиКИ, главная">
-      <svg class="logo" viewBox="0 0 42 46" aria-hidden="true">
-        <path d="M21 1 41 12 21 24 1 12Z" fill="#63bfff"/>
-        <path d="M1 12 21 24V45L1 34Z" fill="#266bfa"/>
-        <path d="M21 24 41 12V34L21 45Z" fill="#173cac"/>
-        <path d="M2 12 21 23 40 12M21 23V45" fill="none" stroke="#eaf3ff" stroke-width="2"/>
-        <ellipse cx="21" cy="12" rx="4.3" ry="2.6" fill="white"/>
-        <use href="#flake" color="white" transform="translate(11 28) skewY(29) scale(.8)"/>
-        <path d="M28 34 35 23" stroke="white" stroke-width="5" stroke-dasharray=".1 12.7" stroke-linecap="round"/>
-      </svg>
-      <span>ДВ КУБиКИ<small>Владивосток</small></span>
+    <div><button class="brand" data-go="home" aria-label="ДВ КУБиКИ × MONNCLARE, главная">
+      <img src="./assets/kubiki-monnclare.webp" width="1536" height="1024" alt="ДВ КУБиКИ × MONNCLARE" fetchpriority="high" draggable="false">
     </button></div>
     <button class="round" data-act="snow" id="toggleSnow" aria-label="Снегопад"></button>
     <button data-go="profile" id="user" aria-label="Мой профиль" hidden></button>
