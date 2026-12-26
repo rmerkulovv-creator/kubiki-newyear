@@ -228,6 +228,42 @@ async function season(sql,uid,x,now,env){
 }
 SCHEMA.push(...schema2);
 
+// Profile creation is logged atomically. Legacy profiles have no known join date.
+SCHEMA.push(
+  'CREATE TABLE IF NOT EXISTS player_activity(uid TEXT PRIMARY KEY REFERENCES kubiki_players_v2(uid) ON DELETE CASCADE, joined INTEGER, seen INTEGER, visits INTEGER NOT NULL DEFAULT 0)',
+  'CREATE INDEX IF NOT EXISTS activity_joined ON player_activity(joined DESC)',
+  `CREATE TRIGGER IF NOT EXISTS activity_new AFTER INSERT ON kubiki_players_v2 BEGIN
+    INSERT INTO player_activity(uid,joined,seen,visits) VALUES(NEW.uid,unixepoch()*1000,unixepoch()*1000,1);
+  END`,
+  'CREATE TABLE IF NOT EXISTS season_imports(name TEXT PRIMARY KEY)',
+  `INSERT OR IGNORE INTO offers(code,note,source,expires)
+   SELECT * FROM (VALUES
+   ('GOAPP','ЛЭТУАЛЬ · −1 500 ₽ | Первый заказ в приложении от 4 000 ₽ на товары акции. Скидка от зачёркнутой цены.','https://www.letu.ru/promo/13730002','2026-12-31'),
+   ('СТАРТ','Золотое яблоко · до −20% | Первый онлайн-заказ. От 3 000 ₽ до 10%, от 6 000 ₽ до 15%, от 9 000 ₽ до 20%. Есть исключения.','https://goldapple.ru/offer/start','2027-01-10'),
+   ('nqs807','Яндекс Еда · −550 ₽ | Первый заказ от 800 ₽. Кроме Вкусно — и точка, Rostic’s, Burger King и Теремка. Проверь доступность в своём городе.','https://promokody-na-edu.ru/skidka-550-rublej-na-pervyj-zakaz-ot-800-rublej-yandeks-eda/','2026-12-31'),
+   ('20res2fsbx','Литрес · −20% | В меню выбери «Активировать промокод». Скидка по условиям акции. Код опубликован на странице автора.','https://www.litres.ru/author/arvid-nord-34132134/','2026-12-31')
+   ) WHERE NOT EXISTS(SELECT 1 FROM season_imports WHERE name='winter27')`,
+  "INSERT OR IGNORE INTO season_imports(name) VALUES('winter27')"
+);
+async function adminStats(db,sql,now,page){
+  check(Number.isSafeInteger(page)&&page>=0&&page<100000);
+  const day=Math.floor((now+36000000)/86400000)*86400000-36000000;
+  const [summary,rows]=await db.batch([
+    sql(`SELECT count(*) total,count(best) played,
+      count(CASE WHEN joined>=? THEN 1 END) fresh,
+      count(CASE WHEN joined>=? THEN 1 END) week,
+      count(CASE WHEN seen>=? THEN 1 END) active,
+      count(CASE WHEN seen>=? THEN 1 END) recent,
+      coalesce(sum(rounds),0) rounds
+      FROM kubiki_players_v2 LEFT JOIN player_activity USING(uid) LEFT JOIN season USING(uid)`,
+      day,day-6*86400000,day,now-300000),
+    sql(`SELECT nickname,joined,seen,coalesce(visits,0) visits,team,best,coalesce(rounds,0) rounds
+      FROM kubiki_players_v2 LEFT JOIN player_activity USING(uid) LEFT JOIN season USING(uid)
+      ORDER BY joined DESC,nick_key LIMIT 20 OFFSET ?`,20*page)
+  ]);
+  return {page,summary:summary.results[0],items:rows.results};
+}
+
 async function route(req,env){
   const path=new URL(req.url).pathname;
   const method=req.method;
@@ -240,7 +276,7 @@ async function route(req,env){
       db.prepare('SELECT uid,nickname,avatar,best,role,building,scored_at FROM kubiki_players_v2 LIMIT 0'),
       db.prepare('SELECT id,uid,message,sent FROM kubiki_messages_v2 LIMIT 0')
     ]);
-    return {ok:true,version:4,season:2,profiles:true,chat:true};
+    return {ok:true,version:5,season:2,profiles:true,chat:true};
   }
   if(method==='GET' && path==='/api/leaderboard'){
     await prepare(db);
@@ -256,10 +292,18 @@ async function route(req,env){
   const sql=(query,...args)=>db.prepare(query).bind(...args);
   const now=Date.now();
   if(path!=='/api/delete')check(!await sql('SELECT uid FROM muted WHERE uid=?',uid).first(),'Доступ ограничен модератором.',403);
+  if(path==='/api/admin/stats'){
+    check(uid===String(env.ADMIN_ID),'Нет доступа.',403);
+    return adminStats(db,sql,now,Number(new URL(req.url).searchParams.get('page')||0));
+  }
   if(path==='/api/season')return season(sql,uid,input,now,env);
   const needProfile='Сначала выбери ник.';
   switch(method+' '+path){
     case 'GET /api/profile':
+      await sql(`INSERT INTO player_activity(uid,seen,visits)
+        SELECT uid,?,1 FROM kubiki_players_v2 WHERE uid=?
+        ON CONFLICT(uid) DO UPDATE SET visits=visits+1,seen=excluded.seen
+        WHERE excluded.seen-seen>=60000`,now,uid).run();
       return await sql('SELECT nickname,avatar,COALESCE(best,0) AS bestScore,2 AS season,wear FROM kubiki_players_v2 LEFT JOIN season USING(uid) WHERE uid=?',uid).first()||{nickname:'',bestScore:0,avatar:null};
     case 'POST /api/profile': {
       check(typeof input.nickname==='string');

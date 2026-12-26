@@ -33,6 +33,32 @@ async function loadSeason(){
   seasonData=s;user.wear=s.me.wear; $('user').innerHTML=avatar(user);renderSeason();
  }catch(e){if(box?.isConnected)box.innerHTML=heading('Сезон 2.0')+panel2(clean(e.message)+sbtn('Повторить','retry'))}
 }
+function coupon(o,admin){
+ const [title,...rest]=o.note.split(' | ');
+ const domain=o.source.split('/')[2];
+ const source=domain==='promokody-na-edu.ru'?'Каталог скидок':domain==='www.litres.ru'?'Страница автора':['www.letu.ru','goldapple.ru'].includes(domain)?'Сайт магазина':'Источник';
+ const end=o.code==='СТАРТ'&&domain==='goldapple.ru'&&o.expires==='2027-01-10'?'Срок не указан':'До '+o.expires.split('-').reverse().join('.');
+ return '<article class="panel stack ticket"><h2>'+clean(title)+'</h2>'+
+ (rest.length?'<p>'+clean(rest.join(' | '))+'</p>':'')+
+ '<button class="tear" data-op="copy" data-id="'+clean(o.code)+'"><strong>'+clean(o.code)+'</strong><span>Копировать</span></button>'+
+ '<div class="line"><small>'+clean(end)+'</small><a target="_blank" rel="noopener noreferrer" href="'+clean(o.source)+'">'+source+' ↗</a></div>'+
+ (admin?sbtn('Убрать','drop',o.code):'')+'</article>';
+}
+const localDate=t=>t?new Date(t).toLocaleString('ru-RU',{timeZone:'Asia/Vladivostok',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+async function showStats(page=0){
+ const box=$('stats2');if(!box)return;
+ box.innerHTML='<small>Загружаем статистику…</small>';
+ try{
+  const {summary:v,items}=await request('admin/stats?page='+page);
+  if(!box.isConnected)return;
+  const cells=[[v.fresh,'Новых сегодня'],[v.week,'Новых за 7 дней'],[v.active,'Заходили сегодня'],[v.recent,'Заходили за 5 мин'],[v.played,'С рекордом'],[v.rounds,'Игр в 2.0']];
+  box.innerHTML='<div class="night stack"><b>ИГРОКИ · ВЛАДИВОСТОК</b><strong>'+v.total+' профилей</strong><div class="metrics">'+cells.map(([n,t])=>'<div><h2>'+n+'</h2><small>'+t+'</small></div>').join('')+'</div></div>'+
+  panel2('<div class="line"><h2>Регистрации</h2><button class="link" data-op="stats" data-id="0">Обновить</button></div><small>Сначала новые. Вход — загрузка профиля, максимум раз в минуту. Даты и время местные.</small>'+
+  (items.map(p=>line2('<div class="line"><b>'+clean(p.nickname)+'</b><small>'+clean(p.team||'Без группы')+'</small></div><small>'+(p.joined?'Регистрация · '+localDate(p.joined):'До начала учёта')+'<br>Последний вход · '+localDate(p.seen)+'<br>Входов · '+p.visits+'　Игр · '+p.rounds+'　Рекорд · '+(p.best??'—')+'</small>')).join('')||'Пока пусто')+
+  '<div class="line">'+(page?sbtn('Назад','stats',page-1):'')+((page+1)*20<v.total?sbtn('Дальше','stats',page+1):'')+'</div>');
+ }catch(e){if(box.isConnected)box.innerHTML=panel2(clean(e.message)+sbtn('Обновить','stats',0))}
+}
+
 function renderSeason(){
  const box=$('seasonContent');if(!box)return;
  const s=seasonData,m=s.me,list=badges2(s),count=list.filter(v=>v[2]).length;
@@ -54,10 +80,11 @@ function renderSeason(){
  if(section==='mail')html+=panel2(nick2()+input2('body','Твоё поздравление',200)+sbtn('Отправить','mail')+'<small>Одно письмо в 30 секунд. Жалоба скроет письмо и передаст его модератору.</small>')+panel2('<h2>Входящие</h2>'+(s.letters.map(l=>line2('<b>'+clean(l.nickname)+'</b><p>'+clean(l.body)+'</p>'+sbtn('Пожаловаться','report',l.id))).join('')||'Пока нет писем'));
  if(section==='duel')html+=panel2(nick2()+sbtn('Вызвать на дуэль','duel')+'<small>Одинаковые примеры, одна попытка. У каждого 24 часа с момента вызова. Побеждает тот, у кого больше верных ответов.</small>')+s.matches.map(d=>panel2('<h2>Ты × '+clean(d.nick)+'</h2>'+(d.mine==null?d.puzzle.map(([a,b,c],i)=>'<label>'+a+' × '+b+' + '+c+' = '+input2(d.id+'_'+i,a+' × '+b+' + '+c+' = ?',4,'number')+'</label>').join('')+sbtn('Сдать ответы','answer',d.id):d.theirs==null?'Твой счёт '+d.mine+'/5 · Ждём соперника':(d.mine>d.theirs?'Победа':d.mine===d.theirs?'Ничья':'Поражение')+' · '+d.mine+' — '+d.theirs))).join('');
  if(section==='badges')html+='<div class="line"><b>'+count+' из 25</b>'+egg(4)+'</div><div class="sgrid">'+list.map(([name,hint,on])=>'<div class="panel '+(on?'earned':'locked')+'">'+(on?'🏅':'◇')+'<strong>'+name+'</strong><small>'+hint+'</small></div>').join('')+'</div>';
- if(section==='promo')html+=panel2('<h2>Открытые предложения</h2><small>Промокоды сторонних компаний. Условия и доступность проверяй у источника.</small>'+(s.offers.map(o=>line2('<h3>'+clean(o.code)+'</h3><p>'+clean(o.note)+'</p><a target="_blank" rel="noopener noreferrer" href="'+clean(o.source)+'">Источник</a> · до '+clean(o.expires)+(s.admin?sbtn('Убрать','drop',o.code):''))).join('')||'Сейчас активных промокодов нет.'));
+ if(section==='promo')html+='<div class="night"><b>MONNCLARE / ВЫГОДА</b><h2>Скидки на зиму</h2><small>Публичные коды. Проверь скидку в корзине до оплаты. Доступность зависит от города, аккаунта и товаров.</small></div>'+(s.offers.map(o=>coupon(o,s.admin)).join('')||panel2('Сейчас активных промокодов нет.'));
  if(section==='recap')html+='<div class="night stack"><b>MONNCLARE / 2027</b><h2>'+clean(user.nickname)+'</h2><strong>'+(s.best??0)+' очк.</strong><p>'+count+' достижений · '+m.gifts+' подарков · '+m.rounds+' игр в 2.0</p>'+sbtn('Сохранить итоги','save')+(s.best!=null?sbtn(s.leader?'Диплом лидера':'Диплом участника','diploma'):'Пройди викторину, чтобы получить диплом.')+'</div>';
- if(section==='admin'&&s.admin)html+=panel2(nick2()+sbtn('Ограничить','mute')+sbtn('Снять ограничение','allow')+sbtn('Начислить 25 MC','award'))+panel2(input2('note','Новость или условия акции',150)+sbtn('Опубликовать новость','announce')+input2('code','Промокод',32)+input2('source','Источник https://…',300)+input2('expires','Действует до',10,'date')+sbtn('Добавить предложение','offer'))+panel2('<h2>Жалобы</h2>'+s.reports.map(l=>line2(clean(l.nickname)+' · '+clean(l.body)+sbtn('Удалить письмо','remove',l.id))).join(''));
+ if(section==='admin'&&s.admin)html+='<div id="stats2" class="stack"></div>'+panel2(nick2()+sbtn('Ограничить','mute')+sbtn('Снять ограничение','allow')+sbtn('Начислить 25 MC','award'))+panel2(input2('note','Новость или условия акции',150)+sbtn('Опубликовать новость','announce')+input2('code','Промокод',32)+input2('source','Источник https://…',300)+input2('expires','Действует до',10,'date')+sbtn('Добавить предложение','offer'))+panel2('<h2>Жалобы</h2>'+s.reports.map(l=>line2(clean(l.nickname)+' · '+clean(l.body)+sbtn('Удалить письмо','remove',l.id))).join(''));
  box.innerHTML=html+(section==='menu'?'':home2());
+ if(section==='admin'&&s.admin)showStats();
 }
 
 function saveSeason(diploma){
@@ -82,6 +109,11 @@ function saveSeason(diploma){
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-op]');if(!b||busy||b.disabled)return;
  const {op,id}=b.dataset;
+ if(op==='stats'){b.disabled=true;await showStats(Number(id));$('stats2')?.scrollIntoView();return}
+ if(op==='copy'){
+  try{await navigator.clipboard.writeText(id);b.querySelector('span').textContent='Скопировано ✓'}
+  catch{window.prompt('Скопируй промокод',id)}return;
+ }
  if(op==='open'){section=id;renderSeason();window.scrollTo(0,0);return}
  if(op==='retry')return loadSeason();
  if(op==='save'||op==='diploma')return saveSeason(op==='diploma');

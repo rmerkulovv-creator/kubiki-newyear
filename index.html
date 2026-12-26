@@ -227,7 +227,7 @@ a.btn{text-decoration:none}
 .wire[aria-pressed=true] .wire-icon{border:6px solid transparent;border-left:9px solid #ffdd85;border-right:0}
 @keyframes newsroll{to{transform:translateX(-50%)}}
 </style>
-<link rel="stylesheet" href="season.css">
+<link rel="stylesheet" href="season.css?v=21">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -610,7 +610,7 @@ function home(){
 }
 function gate(){
   return `${banner()}<form id="signup" class="panel stack">
-    <h2>Как тебя называть?</h2><p class="hint">Этот ник увидят в чате и рейтинге.</p>
+    <h2>Как тебя называть?</h2><p class="hint">Этот ник увидят в чате и рейтинге. Администратор видит дату регистрации, последний вход, число входов и игровые результаты. При удалении профиля эти данные удаляются.</p>
     <input id="nickname" aria-label="Ник" maxlength="20" required autocomplete="nickname" placeholder="Например, Снежок_27">
     ${statusBox}${button('Продолжить','type="submit"')}
   </form>`;
@@ -1207,7 +1207,7 @@ async function boot(){
   }
 }
 </script>
-<script src="season.js"></script>
+<script src="season.js?v=21"></script>
 <script>boot();
 
 </script>
