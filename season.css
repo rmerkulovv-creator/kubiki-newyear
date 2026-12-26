@@ -1,0 +1,11 @@
+.night{position:relative;overflow:hidden;text-align:left;isolation:isolate;border-radius:24px;padding:20px;color:white;background:radial-gradient(ellipse at 92% 10%,#4a75d9,transparent 58%),linear-gradient(130deg,#061330,#102757);box-shadow:0 10px 24px #123b8922}
+.night small{color:#c3e6ff;margin-top:8px}.night h2{font-size:26px;margin-top:10px}.night b{color:#ffdc84;font-size:12px;letter-spacing:.13em}
+.night .disc{position:absolute;right:-20px;top:-2px;z-index:-1;transform:rotate(-18deg);width:132px;border-width:5px}
+.disc{display:grid;place-items:center;position:relative;width:min(240px,92%);aspect-ratio:1;margin:auto;border-radius:50%;border:8px solid #ffdb82;box-shadow:0 0 0 3px #be873d,0 8px 26px #03144540,inset 0 0 0 4px #fff3;background:repeating-conic-gradient(#2348a0 0 45deg,#75c9ed 45deg 90deg);transition:transform 2.4s cubic-bezier(.15,.61,.12,1)}
+.disc:after{content:'M';background:linear-gradient(135deg,#fff1ad,#e59e38);color:#542d08;font:bold 24px Georgia;width:32%;aspect-ratio:1;display:grid;place-items:center;border:3px solid #fff2ba;border-radius:50%}
+.disc i{position:absolute;inset:5%;text-align:center;transform:rotate(var(--r));font:bold 17px/2 system-ui;color:white;text-shadow:0 1px 5px #003167}
+.pointer{position:relative;z-index:1;margin-bottom:-24px;text-align:center;color:#ffae29;font-size:32px;filter:drop-shadow(0 2px 2px #143576)}
+.sgrid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}.sgrid>*{min-width:0;padding:16px;text-align:left}.sgrid strong{display:block;font-size:16px;margin:9px 0 4px}.sgrid em{font:26px system-ui}.sgrid .locked{background:#e2ebf7;color:#526282}.sgrid .earned{background:linear-gradient(120deg,#fff,#fff0c8)}
+#seasonContent{overflow-wrap:anywhere}.seasonLine{padding:12px 0;border-bottom:1px solid #e7eefb}.seasonLine:last-child{border:0}.seasonLine button{color:#245acc;font-weight:700;padding:8px}.night button{color:white}.night .link{color:#b4dcff}.night .btn{color:#102757;background:#ffdd85}.night p{font-size:14px}.night strong{font-size:32px}.night .line{flex-wrap:wrap}
+@media(max-width:360px){.night .disc{right:-55px}.sgrid>*{padding:12px}}
+@media(prefers-reduced-motion:reduce){.disc{transition:none}}

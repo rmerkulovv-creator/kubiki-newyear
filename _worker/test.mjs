@@ -32,7 +32,9 @@ const DB={
     catch(e){db.exec('ROLLBACK');throw e;}
   }
 };
-const env={DB};
+const env={DB,BOT_TOKEN:'9041991456:test',CHANNEL_ID:'@mearistocrat',ADMIN_ID:'111111'};
+let status='member';
+globalThis.fetch=async(_,options)=>Response.json({ok:true,result:{status,user:{id:JSON.parse(options.body).user_id}}});
 const origin='https://rmerkulovv-creator.github.io';
 function sign(id,time=Math.floor(Date.now()/1000),botId='9041991456'){
   const fields={auth_date:time,query_id:'test',user:JSON.stringify({id,first_name:'Тест + 1'})};
@@ -100,6 +102,50 @@ for(const [role,questions] of Object.entries(bank)){
 }
 const top=await call('leaderboard');
 assert.deepEqual(top.items,[{nickname:'Алиса',avatar,role:'admin',building:'okt',score:180}]);
+const action=(auth,op,data={},code=200)=>call('season',auth,{op,...data},code);
+status='left';
+await call('season',alice,undefined,403);
+status='member';
+await action(alice,'gift');
+await action(alice,'gift',{},409);
+await action(alice,'buy',{id:0});
+await action(alice,'buy',{id:0},409);
+await action(alice,'buy',{id:4},409);
+await action(alice,'spin');
+await action(alice,'spin',{},409);
+await action(alice,'egg',{id:2});
+await action(alice,'egg',{id:2},409);
+await action(alice,'team',{team:'ИС-21'});
+await action(alice,'mail',{nick:'Борис',body:'Ура!'});
+await action(alice,'duel',{nick:'Борис'});
+const b=await call('season',bob);
+assert.equal(b.teams[0].score,180);
+assert.equal(b.letters[0].body,'Ура!');
+await action(bob,'report',{id:b.letters[0].id});
+await action(bob,'announce',{note:'Нет'},403);
+await action(alice,'offer',{code:'test',note:'Тест',source:'https://example.org',expires:'2030-01-01'});
+const {id,puzzle}=b.matches[0];
+const response={id,answers:puzzle.map(([a,b,c])=>a*b+c)};
+await action(bob,'answer',response);
+await action(bob,'answer',response,409);
+await action(alice,'answer',response);
+const a=await call('season',alice);
+const vm=await import('node:vm');
+const box={};
+const ctx=vm.createContext({document:{getElementById:()=>box,querySelector:()=>box,addEventListener(){}},location:{hostname:'localhost'},Audio:class{},matchMedia:()=>({}),setInterval(){},URLSearchParams,fixture:a});
+const html=readFileSync('index.html','utf8');
+vm.runInContext(html.split('<script>')[2].split('</script>')[0],ctx);
+vm.runInContext(readFileSync('season.js','utf8'),ctx);
+vm.runInContext("user={nickname:'Алиса',season:2};seasonData=fixture;home();profile();for(section of ['menu',...Object.keys(modes)]){renderSeason();if(!document.getElementById().innerHTML)throw Error(section)}",ctx);
+console.log('PASS · rendering season screens');
+assert.equal(a.reports.length,1);
+assert.equal(a.matches[0].theirs,5);
+assert.equal(a.me.rounds,9);
+assert.equal(a.offers.length,1);
+await action(alice,'mute',{nick:'Борис'});
+await call('chat',bob,undefined,403);
+await action(alice,'allow',{nick:'Борис'});
+console.log('PASS · membership, season, shop, duels, mail, teams, moderation');
 await call('delete',alice,{});
 assert.equal((await call('profile',alice)).nickname,'');
 assert.equal((await call('profile',bob)).nickname,'Борис');

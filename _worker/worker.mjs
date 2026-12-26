@@ -73,12 +73,12 @@ async function requireSubscription(uid,env){
   let result;
   try {
     const response=await fetch('https://api.telegram.org/bot'+token+'/getChatMember',{
-      method:'POST',headers:{'Content-Type':'application/json'},
+      method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({chat_id:channel,user_id:Number(uid)}),
       signal:AbortSignal.timeout(8000)
     });
     result=await response.json();
-    if(!response.ok || !result.ok) throw new Error('Telegram unavailable');
+    if(!response.ok || result.ok!==true || result.result?.user?.id!==Number(uid)) throw new Error('Telegram unavailable');
   } catch {
     throw new ClientError(503,'Не удалось проверить подписку. Попробуй позже.');
   }
@@ -137,6 +137,97 @@ function tally({role,building,answers}){
   }
   return score;
 }
+const schema2=[
+  "CREATE TABLE IF NOT EXISTS season(uid TEXT PRIMARY KEY REFERENCES kubiki_players_v2(uid) ON DELETE CASCADE,coins INTEGER DEFAULT 0, peak INTEGER DEFAULT 0, gift TEXT, spin TEXT, gifts INTEGER DEFAULT 0, spins INTEGER DEFAULT 0, team TEXT DEFAULT '', owned INTEGER DEFAULT 0, wear INTEGER DEFAULT 0, eggs INTEGER DEFAULT 0, rounds INTEGER DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS letters(id INTEGER PRIMARY KEY, sender TEXT REFERENCES kubiki_players_v2(uid) ON DELETE CASCADE, recipient TEXT REFERENCES kubiki_players_v2(uid) ON DELETE CASCADE, body TEXT, sent INTEGER, flagged INTEGER DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY, host TEXT REFERENCES kubiki_players_v2(uid) ON DELETE CASCADE, guest TEXT REFERENCES kubiki_players_v2(uid) ON DELETE CASCADE, puzzle TEXT, a INTEGER,b INTEGER, sent INTEGER)",
+  "CREATE TABLE IF NOT EXISTS offers(code TEXT PRIMARY KEY, note TEXT,source TEXT,expires TEXT)",
+  "CREATE TABLE IF NOT EXISTS muted(uid TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS news(id INTEGER PRIMARY KEY,note TEXT)",
+  "CREATE INDEX IF NOT EXISTS letters_to ON letters(recipient,sent)",
+  "CREATE INDEX IF NOT EXISTS matches_to ON matches(guest,sent)"
+];
+const prices=[25,50,80,120,160,210];
+const rand=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+async function season(sql,uid,x,now,env){
+  const one=(q,...v)=>sql(q,...v).first();
+  const list=async(q,...v)=>(await sql(q,...v).all()).results;
+  const run=async(q,...v)=>check((await sql(q,...v).run()).meta.changes,'Уже выполнено или недоступно.',409);
+  const day=new Date(now+36000000).toISOString().slice(0,10);
+  const admin=uid===String(env.ADMIN_ID);
+  const player=await one('SELECT nickname,best FROM kubiki_players_v2 WHERE uid=?',uid);
+  check(player,'Сначала выбери ник.',409);
+  await sql('INSERT OR IGNORE INTO season(uid) VALUES(?)',uid).run();
+  const short=(value,n)=>{check(typeof value==='string' && value.trim() && value.length<=n,'Проверь заполнение полей.');return value.trim()};
+  const target=async()=>{
+    const p=await one('SELECT uid FROM kubiki_players_v2 WHERE nick_key=?',short(x.nick,20).normalize('NFC').toLowerCase());
+    check(p&&p.uid!==uid,'Укажи ник другого игрока.',404);
+    return p.uid;
+  };
+  if(x){
+    const {op,id}=x;
+    if(op==='gift'||op==='spin'){
+      const slot=rand(8),amount=op==='gift'?25:[10,30,15,50,20,40,25,75][slot];
+      await run('UPDATE season SET peak=max(peak,coins+?), coins=coins+?, '+op+'=?, '+op+'s='+op+'s+1 WHERE uid=? AND '+op+' IS NOT ?',amount,amount,day,uid,day);
+      return {amount,slot};
+    }
+    if(op==='buy'||op==='wear'){
+      check(Number.isInteger(id)&&id>=0&&id<prices.length);
+      const bit=1<<id,price=prices[id];
+      if(op==='buy')await run('UPDATE season SET coins=coins-?,owned=owned|?,wear=? WHERE uid=? AND coins>=? AND (owned & ?)=0',price,bit,bit,uid,price,bit);
+      else await run('UPDATE season SET wear=? WHERE uid=? AND (owned & ?)<>0',bit,uid,bit);
+    }else if(op==='egg'){
+      check([1,2,4].includes(id));
+      await run('UPDATE season SET eggs=eggs|?,peak=max(peak,coins+10),coins=coins+10 WHERE uid=? AND (eggs & ?)=0',id,uid,id);
+    }else if(op==='team'){
+      const team=short(x.team,16).toUpperCase();
+      check(/^[А-ЯЁA-Z0-9 -]{2,16}$/u.test(team),'Пример группы — ИС-21');
+      await run("UPDATE season SET team=? WHERE uid=? AND team=''",team,uid);
+    }else if(op==='mail'||op==='duel'){
+      const other=await target();
+      if(op==='mail')await run('INSERT INTO letters(sender,recipient,body,sent) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM letters WHERE sender=? AND sent>?)',uid,other,short(x.body,200),now,uid,now-30000);
+      else{
+        const puzzle=Array.from({length:5},()=>[2+rand(17),3+rand(9),rand(30)]);
+        await run('INSERT INTO matches(host,guest,puzzle,sent) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM matches WHERE host=? AND (sent>? OR (guest=? AND sent>? AND (a IS NULL OR b IS NULL))))',uid,other,JSON.stringify(puzzle),now,uid,now-30000,other,now-86400000);
+      }
+    }else if(op==='answer'){
+      const m=await one('SELECT * FROM matches WHERE id=? AND (host=? OR guest=?) AND sent>?',id,uid,uid,now-86400000);
+      check(m&&Array.isArray(x.answers)&&x.answers.length===5);
+      const score=JSON.parse(m.puzzle).filter(([a,b,c],i)=>a*b+c===x.answers[i]).length;
+      const col=m.host===uid?'a':'b';
+      await run('UPDATE matches SET '+col+'=? WHERE id=? AND '+col+' IS NULL AND (host=? OR guest=?)',score,id,uid,uid);
+    }else if(op==='report')await run('UPDATE letters SET flagged=1 WHERE id=? AND recipient=? AND flagged=0',id,uid);
+    else{
+      check(admin,'Нет доступа.',403);
+      if(op==='remove')await run('DELETE FROM letters WHERE id=? AND flagged=1',id);
+      else if(op==='mute')await run('INSERT OR IGNORE INTO muted VALUES(?)',await target());
+      else if(op==='allow')await run('DELETE FROM muted WHERE uid=?',await target());
+      else if(op==='award')await run('UPDATE season SET peak=max(peak,coins+25),coins=coins+25 WHERE uid=?',await target());
+      else if(op==='announce')await run('INSERT OR REPLACE INTO news VALUES(1,?)',short(x.note,150));
+      else if(op==='drop')await run('DELETE FROM offers WHERE code=?',short(x.code,32));
+      else if(op==='offer'){
+        const url=short(x.source,300);
+        check(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/i.test(url)&&/^\d{4}-\d{2}-\d{2}$/.test(x.expires)&&x.expires>=day);
+        await run('INSERT OR REPLACE INTO offers VALUES(?,?,?,?)',short(x.code,32),short(x.note,150),url,x.expires);
+      }else check(false);
+    }
+    return {ok:true};
+  }
+  const {uid:unused,...me}=await one('SELECT * FROM season WHERE uid=?',uid);
+  const matches=await list('SELECT m.*,p.nickname FROM matches m JOIN kubiki_players_v2 p ON p.uid=CASE WHEN host=? THEN guest ELSE host END WHERE (host=? OR guest=?) AND (sent>? OR (a IS NOT NULL AND b IS NOT NULL)) ORDER BY m.id DESC LIMIT 30',uid,uid,uid,now-86400000);
+  const leader=player.best!=null && (await one('SELECT MAX(best) score FROM kubiki_players_v2')).score===player.best;
+  return {me,day,prices,admin,best:player.best,leader,
+    note:(await one('SELECT note FROM news WHERE id=1'))?.note,
+    offers:await list('SELECT * FROM offers WHERE expires>=? ORDER BY expires LIMIT 30',day),
+    matches:matches.map(m=>({id:m.id,nick:m.nickname,puzzle:JSON.parse(m.puzzle),mine:m.host===uid?m.a:m.b,theirs:m.host===uid?m.b:m.a})),
+    letters:await list('SELECT l.id,p.nickname,l.body FROM letters l JOIN kubiki_players_v2 p ON p.uid=l.sender WHERE recipient=? AND flagged=0 ORDER BY l.id DESC LIMIT 30',uid),
+    sent:(await one('SELECT COUNT(*) n FROM letters WHERE sender=?',uid)).n,
+    teams:await list("SELECT team,SUM(best) score,COUNT(*) n FROM season JOIN kubiki_players_v2 USING(uid) WHERE team<>'' AND best IS NOT NULL GROUP BY team ORDER BY score DESC,team LIMIT 50"),
+    reports:admin?await list('SELECT l.id,p.nickname,l.body FROM letters l JOIN kubiki_players_v2 p ON p.uid=l.sender WHERE flagged=1 LIMIT 50'):[]
+  };
+}
+SCHEMA.push(...schema2);
+
 async function route(req,env){
   const path=new URL(req.url).pathname;
   const method=req.method;
@@ -149,7 +240,7 @@ async function route(req,env){
       db.prepare('SELECT uid,nickname,avatar,best,role,building,scored_at FROM kubiki_players_v2 LIMIT 0'),
       db.prepare('SELECT id,uid,message,sent FROM kubiki_messages_v2 LIMIT 0')
     ]);
-    return {ok:true,version:3,profiles:true,chat:true};
+    return {ok:true,version:4,season:2,profiles:true,chat:true};
   }
   if(method==='GET' && path==='/api/leaderboard'){
     await prepare(db);
@@ -164,10 +255,12 @@ async function route(req,env){
   await prepare(db);
   const sql=(query,...args)=>db.prepare(query).bind(...args);
   const now=Date.now();
+  if(path!=='/api/delete')check(!await sql('SELECT uid FROM muted WHERE uid=?',uid).first(),'Доступ ограничен модератором.',403);
+  if(path==='/api/season')return season(sql,uid,input,now,env);
   const needProfile='Сначала выбери ник.';
   switch(method+' '+path){
     case 'GET /api/profile':
-      return await sql('SELECT nickname,avatar,COALESCE(best,0) AS bestScore FROM kubiki_players_v2 WHERE uid=?',uid).first()||{nickname:'',bestScore:0,avatar:null};
+      return await sql('SELECT nickname,avatar,COALESCE(best,0) AS bestScore,2 AS season,wear FROM kubiki_players_v2 LEFT JOIN season USING(uid) WHERE uid=?',uid).first()||{nickname:'',bestScore:0,avatar:null};
     case 'POST /api/profile': {
       check(typeof input.nickname==='string');
       const nickname=input.nickname.normalize('NFC').trim().replace(/\s+/gu,' ');
@@ -179,7 +272,7 @@ async function route(req,env){
         const prev=await sql('SELECT nickname FROM kubiki_players_v2 WHERE uid=?',uid).first();
         check(prev?.nickname===nickname,prev?'Профиль уже создан. Открой игру заново.':'Этот ник уже занят.',409);
       }
-      return {nickname};
+      return {nickname,season:2};
     }
     case 'POST /api/profile/avatar':{
       validateImage(input.avatar);
@@ -192,7 +285,8 @@ async function route(req,env){
       const [updated,player]=await db.batch([
         sql(`UPDATE kubiki_players_v2 SET best=?,role=?,building=?,scored_at=?
           WHERE uid=? AND (best IS NULL OR best<?)`,score,input.role,input.building,now,uid,score),
-        sql('SELECT best FROM kubiki_players_v2 WHERE uid=?',uid)
+        sql('SELECT best FROM kubiki_players_v2 WHERE uid=?',uid),
+        sql('INSERT INTO season(uid,rounds) SELECT uid,1 FROM kubiki_players_v2 WHERE uid=? ON CONFLICT(uid) DO UPDATE SET rounds=rounds+1',uid)
       ]);
       check(player.results.length,needProfile,409);
       return {score,personalBest:updated.meta.changes>0,bestScore:player.results[0].best};

@@ -216,6 +216,7 @@ a.btn{text-decoration:none}
 .hero-copy button{pointer-events:auto}
 
 </style>
+<link rel="stylesheet" href="season.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -481,7 +482,8 @@ async function request(path, body) {
         throw err;
       }
       if(result.status===429) throw Error('Слишком много попыток. Подожди немного.');
-      if(result.status===401 || result.status===403) throw Error('Открой игру заново через Telegram-бота.');
+      if(result.status===403){if(problem.includes('mearistocrat')) {clearInterval(chatTimer);user={};nav.hidden=true;view.innerHTML='<div class="panel stack"><h2>Подпишись на канал</h2><a class="btn" href="https://t.me/mearistocrat" target="_blank" rel="noopener">@mearistocrat</a>'+button('Проверить подписку','data-act="reload"')+'</div>';throw Object.assign(Error('Нужна подписка'),{gate:true})}throw Error(problem)}
+      if(result.status===401) throw Error('Открой игру заново через Telegram-бота.');
       if(result.status>=500 || /SQLITE|D1_ERROR|no such table|database|SELECT |INSERT |constraint failed|stack trace/i.test(problem))
         throw Error('Сервис временно недоступен. Попробуй позже.');
       throw Error(problem.slice(0,140)||'Не удалось выполнить запрос.');
@@ -513,7 +515,7 @@ function haptic(){
 function avatar(person){
   const pic = person.avatar;
   const valid = typeof pic==='string' && /^(data:image\/(?:png|webp|jpeg);base64,|https:\/\/([\w-]+\.)+telegram\.org\/)/i.test(pic);
-  return `<span class="avatar">${valid?`<img alt="" src="${clean(pic)}">`:clean(Array.from(person.nickname||'К')[0].toUpperCase())}</span>`;
+  return `<span class="avatar" style="outline:3px solid ${colors[Math.log2(person.wear)]||"transparent"}">${valid?`<img alt="" src="${clean(pic)}">`:clean(Array.from(person.nickname||'К')[0].toUpperCase())}</span>`;
 }
 function row(name,title,sub,action,tone=''){
   return `<button class="row" ${action}><span class="badge ${tone}">${icon(name)}</span>
@@ -537,6 +539,7 @@ function banner(){
 function home(){
   return `<section class="stack" id="home">
     ${banner()}
+    ${user.season?seasonTile():""}
     ${blitzTile()}
     <button data-go="rating" class="row">${art('cup')}<span class="grow"><strong>Мой рекорд</strong>
     <small>Общий рейтинг</small></span><b class="score">${clean(user.bestScore??0)} очк.</b>${icon('arrow')}</button>
@@ -904,7 +907,7 @@ async function loadChat(){
 }
 function profile(){
   return `${heading('Профиль')}
-    <div class="panel stack center">${avatar(user)}<h2>${clean(user.nickname)}</h2>
+    <div class="panel stack center">${avatar(user)}<h2>${clean(user.nickname)}</h2><small>${goods[Math.log2(user.wear)]||""}</small>
     <div class="personal"><div><strong>${clean(user.bestScore??0)}</strong><small>Викторина</small></div>
     <div><strong>${bestBlitz()}</strong><small>Блиц на устройстве</small></div></div>
     <label class="picker">${icon('camera')}<span id="pickText">Выбрать фото</span><input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
@@ -1004,6 +1007,7 @@ function go(name){
       else tg.BackButton.show();
     }
   } catch {}
+  if(name==='season'){section='menu';loadSeason()}
   if(name==='rating') loadRanking();
   if(name==='chat'){
     chatDown=false;
@@ -1041,8 +1045,8 @@ document.addEventListener('submit',async e=>{
     if(form.id==='signup'){
       const nickname=$('nickname').value.trim().replace(/\s+/g,' ');
       if(!/^[\p{L}\p{N}_ -]{2,20}$/u.test(nickname)) throw Error('Введи от 2 до 20 букв, цифр, пробелов, дефисов или подчёркиваний.');
-      await request('profile',{nickname});
-      user={nickname,bestScore:0};
+      const created=await request('profile',{nickname});
+      user={...created,nickname,bestScore:0};
       generation++;go('home');
     }
     if(form.id==='send'){
@@ -1136,10 +1140,13 @@ async function boot(){
     user=await request('profile')||{};
     go(challenge!==null?'blitz':user.nickname?'home':'gate');
   }catch(e){
+    if(e.gate)return;
     view.innerHTML=banner()+'<div class="panel stack"><h2>Профиль не загрузился</h2><p>'+clean(e.message)+'</p>'+button('Повторить','data-act="reload"','refresh')+'</div>';
   }
 }
-boot();
+</script>
+<script src="season.js"></script>
+<script>boot();
 
 </script>
 </body>
