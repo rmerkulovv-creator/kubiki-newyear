@@ -1,4 +1,4 @@
-// Cloudflare module Worker. Bind the D1 database as DB. Telegram third-party validation uses no bot token.
+// Cloudflare module Worker. Bind the D1 database as DB. Telegram signature validation and server-side channel membership checks.
 // Versioned tables isolate this schema from earlier deployments.
 const ORIGIN = 'https://rmerkulovv-creator.github.io';
 const SCHEMA = [
@@ -65,6 +65,27 @@ async function authenticate(req){
   try {profile=JSON.parse(fields.get('user'));} catch {}
   check(Number.isSafeInteger(profile?.id)&&profile.id>0&&!profile.is_bot,prompt,401);
   return String(profile.id);
+}
+async function requireSubscription(uid,env){
+  const token=env.BOT_TOKEN;
+  const channel=env.CHANNEL_ID;
+  check(typeof token==='string' && token.startsWith(BOT_ID+':') && channel==='@mearistocrat','Проверка подписки пока не настроена.',503);
+  let result;
+  try {
+    const response=await fetch('https://api.telegram.org/bot'+token+'/getChatMember',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({chat_id:channel,user_id:Number(uid)}),
+      signal:AbortSignal.timeout(8000)
+    });
+    result=await response.json();
+    if(!response.ok || !result.ok) throw new Error('Telegram unavailable');
+  } catch {
+    throw new ClientError(503,'Не удалось проверить подписку. Попробуй позже.');
+  }
+  const member=result.result;
+  check(['creator','administrator','member'].includes(member?.status) ||
+    (member?.status==='restricted' && member.is_member===true),
+    'Подпишись на https://t.me/mearistocrat и открой игру заново.',403);
 }
 async function body(req, limit){
   check(req.headers.get('content-type')?.split(';')[0].trim()==='application/json','Нужен JSON.',415);
@@ -138,6 +159,7 @@ async function route(req,env){
     return {items:results};
   }
   const uid=await authenticate(req);
+  if(path!=='/api/delete') await requireSubscription(uid,env);
   const input=method==='POST'?await body(req,path==='/api/profile/avatar'?247000:10000):null;
   await prepare(db);
   const sql=(query,...args)=>db.prepare(query).bind(...args);
