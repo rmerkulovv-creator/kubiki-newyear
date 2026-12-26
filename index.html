@@ -215,6 +215,17 @@ a.btn{text-decoration:none}
 .hero-copy{pointer-events:none}
 .hero-copy button{pointer-events:auto}
 
+.wire{width:100%;display:flex;align-items:center;gap:10px;overflow:hidden;padding:0 12px 0 6px;min-height:40px;border-radius:14px;background:linear-gradient(110deg,#08172f,#173570);color:white;box-shadow:0 4px 12px #16316a1a}
+.wire b{display:flex;align-items:center;gap:6px;padding:8px 9px;border-radius:10px;background:#ffdd85;color:#15254b;font:850 10px/1 system-ui;letter-spacing:.09em}
+.wire b:before{content:'';background:#bc3634;width:6px;height:6px;border-radius:50%}
+.wire-window{flex:1;min-width:0;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 12px),transparent)}
+.wire-track,.wire-track>span{display:flex;width:max-content;white-space:nowrap;font:650 13px/1.5 system-ui}
+.wire-track{animation:newsroll 40s linear infinite}
+.wire-track i{margin:0 18px;font-style:normal;color:#ffdd85}
+.wire-icon{width:9px;height:11px;border-inline:3px solid #d5e8ff}
+.wire[aria-pressed=true] .wire-track{animation-play-state:paused}
+.wire[aria-pressed=true] .wire-icon{border:6px solid transparent;border-left:9px solid #ffdd85;border-right:0}
+@keyframes newsroll{to{transform:translateX(-50%)}}
 </style>
 <link rel="stylesheet" href="season.css">
 </head>
@@ -536,8 +547,56 @@ function banner(){
     <h1>Новогодний<br>переполох</h1>
     ${user.nickname?button(game&&!game.done?'Продолжить':'Играть', 'data-act="play"', 'play','gold'):''}</div></div>`;
 }
+let tickerPaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let bulletin='',bulletinAt=0,checkingNews=false;
+const headlines=[
+ 'До каникул осталось сдать всё, что «сдам завтра»',
+ 'Пара отменена! Ладно, хотя бы в этой строке',
+ 'Мандарины сами себя не поймают',
+ 'Староста набирает сообщение… Уже страшно',
+ 'MONNCLARE × ДВ КУБиКИ   /   ЗИМА 2.0',
+ 'Пусть в 2027-м автомат будет не только с кофе'
+];
+function tickerItems(){
+ const items=bulletin?[bulletin,...headlines]:headlines;
+ return items.map(t=>'<span>'+clean(t)+'<i>✦</i></span>').join('');
+}
+function ticker(){
+ const items=tickerItems();
+ return '<button type="button" class="wire" id="wire" aria-pressed="'+tickerPaused+'" aria-label="Пауза бегущей строки">'+
+ '<b>ЭФИР</b><span class="wire-window"><span class="wire-track"><span>'+items+'</span><span aria-hidden="true">'+items+'</span></span></span>'+
+ '<span class="wire-icon" aria-hidden="true"></span></button>';
+}
+function paintTicker(){
+ const el=$('wire');if(!el)return;
+ const track=el.querySelector('.wire-track');
+ const phrases=bulletin?[bulletin,...headlines]:headlines;
+ el.setAttribute('aria-description',phrases.join('. '));
+ track.style.animationDuration=Math.max(15,track.scrollWidth/2/57)+'s';
+}
+async function refreshTicker(){
+ if(!user.season||checkingNews||Date.now()-bulletinAt<60000)return;
+ checkingNews=true;
+ const gen=generation;
+ try{
+  const {note}=await request('season');
+  if(gen!==generation)return;
+  bulletinAt=Date.now();
+  if((note||'')!==bulletin){
+   bulletin=note||'';
+   if($('wire')){$('wire').outerHTML=ticker();paintTicker()}
+  }
+ }catch{}finally{checkingNews=false}
+}
+document.addEventListener('click',event=>{
+ const el=event.target.closest('#wire');if(!el)return;
+ tickerPaused=!tickerPaused;
+ el.setAttribute('aria-pressed',String(tickerPaused));
+});
+
 function home(){
   return `<section class="stack" id="home">
+    ${ticker()}
     ${banner()}
     ${user.season?seasonTile():""}
     ${blitzTile()}
@@ -619,7 +678,7 @@ function botLink(){
   return botURL?`<a href="${botURL}" class="btn" target="_blank" rel="noopener">Открыть игру в Telegram ${icon('out')}</a>`:'';
 }
 function welcome(){
-  return banner()+blitzTile()+`<section class="panel stack"><h2>Заходи через Telegram</h2>
+  return ticker()+banner()+blitzTile()+`<section class="panel stack"><h2>Заходи через Telegram</h2>
     <p class="hint">Для викторины, чата и общего рейтинга открой бота «Новогодний переполох» и нажми «Начать игру».</p>${botLink()}</section>`;
 }
 function blitz(){
@@ -977,7 +1036,7 @@ async function removeUser(btn){
     await request('delete',{});
     try{localStorage.removeItem(bestKey());}catch{}
     generation++;
-    user={};sprint=null;game=null;fortune='';chatDraft='';card=freshCard();
+    bulletin='';bulletinAt=0;user={};sprint=null;game=null;fortune='';chatDraft='';card=freshCard();
     go('gate');toast('Профиль удалён');
   }catch(e){toast(e.message);btn.disabled=false;}
 }
@@ -1000,6 +1059,9 @@ function go(name){
     `<button class="tab" data-go="${id}" ${active===id?'aria-current="page"':''}>${icon(id)}${label}</button>`).join('');
   view.className='stack';
   view.innerHTML=screens[name]();
+  if(name==='home'||name==='welcome')paintTicker();
+  if(name==='home')refreshTicker();
+  if(name==='season')bulletinAt=0;
   window.scrollTo(0,0);
   try{
     if(tg?.isVersionAtLeast?.('6.1')){
