@@ -1,8 +1,15 @@
 import {DatabaseSync} from 'node:sqlite';
-import {createHmac} from 'node:crypto';
+import {generateKeyPairSync,sign as signMessage} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import worker from './worker.mjs';
+import production from './worker.mjs';
+
+// Replace only the verification key in the in-memory test copy. Production has no test mode.
+const source=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8');
+const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+const publicHex=Buffer.from(publicKey.export({format:'jwk'}).x,'base64url').toString('hex');
+const testSource=source.replace(/const TELEGRAM_PUBLIC_KEY='[0-9a-f]{64}'/,"const TELEGRAM_PUBLIC_KEY='"+publicHex+"'");
+const worker=(await import('data:text/javascript;base64,'+Buffer.from(testSource).toString('base64'))).default;
 
 // Exercise the same prepared statements as D1 with a clean in-memory SQLite database.
 const db=new DatabaseSync(':memory:');
@@ -25,14 +32,14 @@ const DB={
     catch(e){db.exec('ROLLBACK');throw e;}
   }
 };
-const env={DB,BOT_TOKEN:'test-only-not-a-real-token'};
+const env={DB};
 const origin='https://rmerkulovv-creator.github.io';
-function sign(id,time=Math.floor(Date.now()/1000)){
+function sign(id,time=Math.floor(Date.now()/1000),botId='9041991456'){
   const fields={auth_date:time,query_id:'test',user:JSON.stringify({id,first_name:'Тест + 1'})};
   const text=Object.entries(fields).map(([k,v])=>k+'='+v).join('\n');
-  const key=createHmac('sha256','WebAppData').update(env.BOT_TOKEN).digest();
-  fields.hash=createHmac('sha256',key).update(text).digest('hex');
-  return new URLSearchParams(fields).toString();
+  fields.signature=signMessage(null,Buffer.from(botId+':WebAppData\n'+text),privateKey).toString('base64url');
+  fields.hash='a'.repeat(64);
+  return new URLSearchParams(Object.entries(fields).reverse()).toString();
 }
 const alice=sign(111111),bob=sign(222222);
 async function call(path,auth,payload,status=200,from=origin){
@@ -47,6 +54,11 @@ async function call(path,auth,payload,status=200,from=origin){
 }
 const pre=await worker.fetch(new Request('https://test.invalid/api/chat',{method:'OPTIONS',headers:{Origin:origin}}),env);
 assert.equal(pre.status,204);
+assert.equal((await production.fetch(new Request('https://test.invalid/api/profile',{headers:{'X-Telegram-Init-Data':alice}}),env)).status,401);
+assert.equal((await call('health')).chat,true);
+await call('profile',sign(123,undefined,'12345'),undefined,401);
+await call('profile',alice.replace('signature=', 'missing='),undefined,401);
+await call('profile',alice.replace(/signature=[^&]+/,'signature=%%%'),undefined,401);
 assert.deepEqual((await call('chat',alice)).items,[]);
 await call('profile',null,undefined,401);
 await call('profile',sign(1,1),undefined,401);
@@ -73,7 +85,6 @@ const log=(await call('chat',bob)).items;
 assert.deepEqual(log.map(m=>m.nickname),['Алиса','Борис']);
 assert.equal(log[0].message,'Привет!');
 assert.equal('uid' in log[0],false);
-const source=readFileSync(new URL('./worker.mjs',import.meta.url),'utf8');
 const bank=JSON.parse(source.split('const QUESTIONS = ')[1].trim().slice(0,-1));
 for(const [role,questions] of Object.entries(bank)){
   const answers=Object.entries(questions).map(([q,pts])=>({q,choice:pts.indexOf(Math.max(...pts))}));

@@ -1,4 +1,4 @@
-// Cloudflare module Worker. Bind the D1 database as DB and set BOT_TOKEN as a secret.
+// Cloudflare module Worker. Bind the D1 database as DB. Telegram third-party validation uses no bot token.
 // Versioned tables isolate this schema from earlier deployments.
 const ORIGIN = 'https://rmerkulovv-creator.github.io';
 const SCHEMA = [
@@ -32,22 +32,33 @@ function check(valid, message='Некорректные данные.', status=4
   if(!valid) throw new ClientError(status,message);
 }
 const bytes = text=>new TextEncoder().encode(text);
-async function authenticate(req, token){
+// https://core.telegram.org/bots/webapps#validating-data-for-third-party-use
+const BOT_ID='9041991456';
+const TELEGRAM_PUBLIC_KEY='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
+let verificationKey;
+async function telegramKey(){
+  if(!verificationKey) {
+    const raw=Uint8Array.from(TELEGRAM_PUBLIC_KEY.match(/../g),part=>parseInt(part,16));
+    verificationKey=await crypto.subtle.importKey('raw',raw,{name:'Ed25519'},false,['verify']);
+  }
+  return verificationKey;
+}
+async function authenticate(req){
   const init=req.headers.get('X-Telegram-Init-Data');
   const prompt='Открой игру заново через Telegram.';
   check(init && init.length<16384,prompt,401);
   const fields=new URLSearchParams(init);
-  const hash=fields.get('hash');
-  check(/^[0-9a-f]{64}$/i.test(hash) && new Set(fields.keys()).size===Array.from(fields.keys()).length,prompt,401);
+  const encoded=fields.get('signature')||'';
+  const keys=Array.from(fields.keys());
+  check(/^[A-Za-z0-9_-]{86}(?:==)?$/.test(encoded) && new Set(keys).size===keys.length,prompt,401);
   fields.delete('hash');
+  fields.delete('signature');
   fields.sort();
-  const data=Array.from(fields,([key,value])=>key+'='+value).join('\n');
-  const algo={name:'HMAC', hash:'SHA-256'};
-  const root=await crypto.subtle.importKey('raw',bytes('WebAppData'),algo,false,['sign']);
-  const secret=await crypto.subtle.sign('HMAC',root,bytes(token));
-  const key=await crypto.subtle.importKey('raw',secret,algo,false,['verify']);
-  const signature=Uint8Array.from(hash.match(/../g),part=>parseInt(part,16));
-  check(await crypto.subtle.verify('HMAC',key,signature,bytes(data)),prompt,401);
+  const data=BOT_ID+':WebAppData\n'+Array.from(fields,([key,value])=>key+'='+value).join('\n');
+  const binary=atob(encoded.slice(0,86).replace(/-/g,'+').replace(/_/g,'/')+'==');
+  const signature=Uint8Array.from(binary,c=>c.charCodeAt(0));
+  const ok=await crypto.subtle.verify({name:'Ed25519'},await telegramKey(),signature,bytes(data));
+  check(ok,prompt,401);
   const age=Math.floor(Date.now()/1000)-Number(fields.get('auth_date'));
   check(Number.isSafeInteger(age)&&age>=-60&&age<=86400,prompt,401);
   let profile;
@@ -109,7 +120,16 @@ async function route(req,env){
   const path=new URL(req.url).pathname;
   const method=req.method;
   const db=env.DB;
-  check(db&&env.BOT_TOKEN,'Игра пока не настроена.',503);
+  check(db,'Игра пока не настроена.',503);
+  if(method==='GET' && path==='/api/health'){
+    await prepare(db);
+    await telegramKey();
+    await db.batch([
+      db.prepare('SELECT uid,nickname,avatar,best,role,building,scored_at FROM kubiki_players_v2 LIMIT 0'),
+      db.prepare('SELECT id,uid,message,sent FROM kubiki_messages_v2 LIMIT 0')
+    ]);
+    return {ok:true,version:3,profiles:true,chat:true};
+  }
   if(method==='GET' && path==='/api/leaderboard'){
     await prepare(db);
     const {results}=await db.prepare(`SELECT nickname,avatar,role,building,best AS score
@@ -117,7 +137,7 @@ async function route(req,env){
       ORDER BY best DESC,scored_at,uid LIMIT 50`).all();
     return {items:results};
   }
-  const uid=await authenticate(req,env.BOT_TOKEN);
+  const uid=await authenticate(req);
   const input=method==='POST'?await body(req,path==='/api/profile/avatar'?247000:10000):null;
   await prepare(db);
   const sql=(query,...args)=>db.prepare(query).bind(...args);
