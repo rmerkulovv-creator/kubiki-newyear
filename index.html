@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eaf3ff">
-<meta name="description" content="ДВ КУБиКИ · Лови мандарины за 20 секунд, соревнуйся с друзьями и принеси баллы своему корпусу в новогодней викторине.">
+<meta name="description" content="MONNCLARE · Лови мандарины за 20 секунд, соревнуйся с друзьями и принеси баллы своему корпусу в новогодней викторине.">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; connect-src https://kubiki-api.r-merkulovv.workers.dev; img-src 'self' data: https://*.telegram.org; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>ДВ КУБиКИ · Новогодний переполох</title>
+<title>MONNCLARE · Новогодний переполох</title>
 <script>
 if(location.protocol !== 'file:' && !['localhost','127.0.0.1'].includes(location.hostname)) {
   const script = document.createElement('script');
@@ -46,8 +46,9 @@ header .round{background:#15294b;border-color:#41608a;color:#c5e9ff}
 header .round[aria-pressed=false]{color:#a7b5cf}
 header #user{flex:none;border-radius:50%}
 header>div:first-child,.grow{flex:1;min-width:0}
-.brand{position:relative;display:block;width:100%;max-width:245px;aspect-ratio:2.45;overflow:hidden;border-radius:15px;color:white}
-.brand img{position:absolute;width:112%;height:auto;max-width:none;left:50%;top:50%;transform:translate(-50%,-48.35%);pointer-events:none}
+.brand{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:12px 0 12px 10px;color:white;max-width:100%}
+.brand strong{font:900 clamp(15px,4.7vw,23px)/1 Arial,sans-serif;letter-spacing:.045em}
+.brand span{color:#bbdaff;letter-spacing:.22em;font:700 9px/1.3 system-ui;letter-spacing:.21em}
 .round,.avatar,.badge{justify-content:center;border-radius:50%;width:44px;height:44px;flex:none}
 .round{background:#ffffffd9;border:1px solid white;color:var(--blue)}
 .round[aria-pressed=false]{color:#7488a9;position:relative}
@@ -353,8 +354,8 @@ a.btn{text-decoration:none}
 
 <div id="shell">
   <header>
-    <div><button class="brand" data-go="home" aria-label="ДВ КУБиКИ × MONNCLARE, главная">
-      <img src="./assets/kubiki-monnclare.webp" width="1536" height="1024" alt="ДВ КУБиКИ × MONNCLARE" fetchpriority="high" draggable="false">
+    <div><button class="brand" data-go="home" aria-label="MONNCLARE, главная">
+      <strong>MONNCLARE</strong><span>ЗИМА 2026 / 27</span>
     </button></div>
     <button class="round" data-act="snow" id="toggleSnow" aria-label="Снегопад"></button>
     <button data-go="profile" id="user" aria-label="Мой профиль" hidden></button>
@@ -554,7 +555,7 @@ const headlines=[
  'Пара отменена! Ладно, хотя бы в этой строке',
  'Мандарины сами себя не поймают',
  'Староста набирает сообщение… Уже страшно',
- 'MONNCLARE × ДВ КУБиКИ   /   ЗИМА 2.0',
+ 'MONNCLARE   /   ЗИМА 2.0',
  'Пусть в 2027-м автомат будет не только с кофе'
 ];
 function tickerItems(){
@@ -633,7 +634,7 @@ function magic(){
 function showFortune(){
   return `${heading('Предсказание','magic')}
     <div class="poster">${art('ball')}<h2>Для тебя, ${clean(user.nickname)}</h2>
-    <p>${clean(fortune)}</p><small>ДВ КУБиКИ · 2027</small></div>
+    <p>${clean(fortune)}</p><small>MONNCLARE · 2027</small></div>
     ${button('Поделиться','data-act="shareFortune"','share')}
     ${button('Ещё одно','data-act="again"','refresh','secondary')}`;
 }
@@ -685,7 +686,7 @@ function blitz(){
   const best=bestBlitz();
   return `${heading('Блиц')}
     <div class="dashCard stack center">
-      <span class="dashTag">ДВ КУБиКИ · 20 СЕКУНД</span>
+      <span class="dashTag">MONNCLARE · 20 СЕКУНД</span>
       ${art('citrus')}
       <h1>Мандариновый блиц</h1>
       <p>${target===null?'Сколько мандаринов успеешь поймать за перемену?':'Тебе бросили вызов! Побей результат '+target+' очк.'}</p>
@@ -974,7 +975,7 @@ function profile(){
     ${statusBox}${button('Сохранить фото','id="savePhoto" data-act="upload" hidden','check')}</div>
     ${row('rating','Мои результаты','Перейти в рейтинг','data-go="rating"','orange')}
     ${button('Удалить профиль','data-act="delete"','','danger')}
-    <p class="hint center">ДВ КУБиКИ · Владивосток<br>Автор проекта — MONNCLARE</p>`;
+    <p class="hint center">MONNCLARE · Владивосток<br>Независимый студенческий проект</p>`;
 }
 document.addEventListener('change',e=>{
   if(e.target.id!=='photo') return;
@@ -1207,7 +1208,7 @@ async function boot(){
   }
 }
 </script>
-<script src="season.js?v=21"></script>
+<script src="season.js?v=22"></script>
 <script>boot();
 
 </script>

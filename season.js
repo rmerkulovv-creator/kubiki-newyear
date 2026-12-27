@@ -94,7 +94,7 @@ function saveSeason(diploma){
  bg.addColorStop(0,'#061124');bg.addColorStop(.6,'#133b79');bg.addColorStop(1,'#080e24');ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1350);
  ctx.strokeStyle='#efcf8e';ctx.strokeRect(45,45,990,1260);ctx.textAlign='center';
  function line(t,y,n,color='#fff'){ctx.fillStyle=color;ctx.font='bold '+n+'px sans-serif';ctx.fillText(t,540,y,900)}
- line('MONNCLARE   ×   ДВКУБИКИ',170,38,'#efcf8e');line('❄',390,155);
+ line('MONNCLARE',170,38,'#efcf8e');line('❄',390,155);
  line(diploma?(s.leader?'ЛИДЕР РЕЙТИНГА':'ДИПЛОМ УЧАСТНИКА'):'МОЯ ЗИМА',520,62);
  line(user.nickname,690,88,'#efcf8e');line('Новогодний переполох',815,44);
  line('Рекорд · '+(s.best??0)+' очк.',910,48);

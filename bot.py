@@ -19,7 +19,7 @@ from telegram.ext import (
 )
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-CHANNEL_ID = os.environ["CHANNEL_ID"]  # Например: @dv_kubiki или -1001234567890
+CHANNEL_ID = os.environ["CHANNEL_ID"]
 CHANNEL_URL = os.environ["CHANNEL_URL"]  # Ссылка на канал для подписки
 WEBAPP_URL = os.environ.get(
     "WEBAPP_URL",
@@ -78,7 +78,7 @@ async def is_subscribed(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> boo
 async def send_subscription_prompt(update: Update):
     text = (
         "Привет! 👋 Чтобы открыть новогоднюю игру, сначала подпишись "
-        "на канал колледжа, а затем нажми «Проверить подписку» 🎄"
+        "на канал @mearistocrat, а затем нажми «Проверить подписку» 🎄"
     )
     if update.message:
         await update.message.reply_text(text, reply_markup=subscription_keyboard())
